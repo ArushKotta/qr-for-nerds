@@ -18,6 +18,7 @@
 */
 
 import { useState } from "react";
+import logo from "./assets/qr-for-nerds-logo.png";
 
 //Defining a React component called App.
 export default function App(){
@@ -110,14 +111,21 @@ export default function App(){
       {/* HEADER / BRANDING */}
       <header className = "w-full max-w-5xl mb-10">
         <div className = "flex flex-col sm:flex-row sm:items-baseline sm:justify-between">
-          <div>
-            <h1 className = "text-3xl font-semibold text-white tracking-tight">
-              QR for Nerds
-            </h1>
-            <p className = "text-sm text-neutral-400 mt-1">
-              The QR decoder nobody asked for.
-            </p>
-          </div>
+          <header className = "mb-6 flex items-center gap-3">
+            <img
+              src = {logo}
+              alt = "QR for Nerds Logo"
+              className = "h-20 w-20"
+            />
+            <div>
+              <h1 className = "text-3xl font-semibold text-white tracking-tight">
+                QR for Nerds
+              </h1>
+              <p className = "text-sm text-neutral-400 mt-1">
+                The QR decoder nobody asked for
+              </p>
+            </div>
+          </header>
 
           <span className = "text-[10px] text-neutral-500 mt-4 sm:mt-0 bg-neutral-800/50 px-2 py-1 rounded-lg border border-neutral-700/50">
             backend: FastAPI • vision: OpenCV + ZXing
@@ -197,7 +205,7 @@ export default function App(){
 
           {/* tiny helper text */}
           <p className = "text-[10px] text-neutral-500 text-center mt-3">
-            Why did I even do this? Whats the meaning of life?
+            What's the meaning of life?
           </p>
         </section>
 
@@ -267,12 +275,22 @@ export default function App(){
                 label = "Size (modules)"
                 value = {result?.size_label || "—"}
               />
-              <Stat
-                label = "Engine Used"
-                value = {result?.debug_engine_used || "—"}
-              />
             </div>
           </div>
+
+          {/* Download SVG (if available) */}
+          {result?.svg_b64 && (
+            <div className = "mb-4 flex justify-end">
+              <a
+                href = {`data:image/svg+xml;base64,${result.svg_b64}`}
+                download = "qr-regenerated.svg"
+                className = "inline-flex items-center gap-2 rounded-lg bg-neutral-800 px-3 py-1.5 text-[11px] font-medium text-neutral-100 hover:bg-neutral-700 border border-neutral-700/80 transition"
+              >
+                <span className = "inline-block h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>Download regenerated SVG</span>
+              </a>
+            </div>
+          )}
 
           {/* Annotated Preview */}
           <div className = "mb-4">
