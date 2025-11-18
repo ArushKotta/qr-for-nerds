@@ -45,7 +45,7 @@ export default function App(){
   const [isDragging, setIsDragging] = useState(false);
 
   //Base URL for the FastAPI backend (from env or default localhost)
-  const API_BASE_URL = "http://127.0.0.1:8000"; //import.meta.env.VITE_API_URL
+  const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
   //Helper function to extract a direct image URL from search result URLs
   function extractImageURL(url){
