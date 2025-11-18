@@ -1,6 +1,6 @@
-# **QR for Nerds**
+# **QR for Nerds v0.1.1**
 
-**QR for Nerds** is a mini full-stack project I built to explore how much technical information I can extract from a QR code — not just the text inside it, but all the nerdy metadata behind the scenes. I wanted to decode a QR image, analyze it with multiple engines, annotate it visually, and present everything cleanly through a simple frontend.
+**QR for Nerds** is a mini full-stack project I built to explore how much technical information I can extract from a QR code — not just the text inside it, but all the nerdy metadata behind the scenes. I wanted to decode a QR image, analyze it with multiple engines, annotate it visually, and present everything cleanly through a simple frontend. **This version (v0.1.1) adds support for URL decoding, structured Wi-Fi/vCard parsing, and regenerated PNG downloads.**
 
 This repo includes both my backend (FastAPI + Python) and my frontend (React + Vite + Tailwind). Together, they create a small but powerful QR analysis tool.
 
@@ -13,6 +13,8 @@ The backend is where all the decoding happens. It was built it using:
 - **FastAPI**
 - **zxing-cpp**
 - **OpenCV**
+- **httpx**
+- **segno**
 
 The `/decode` endpoint returns:
 
@@ -28,13 +30,19 @@ The `/decode` endpoint returns:
 
 ---
 
+The **POST /decode-url** endpoint was added to allow server-side fetching of remote image URLs.
+
+---
+
 ## **Frontend (React + Vite + Tailwind)**
 
 The frontend lets you:
 
-- Drag/drop or browse for a QR image  
-- Decode it via the backend  
-- View metadata, annotated overlay, and zoomed crop  
+- Drag/drop or browse for a QR image  **or drop an image URL.**
+- Decode it via the backend.
+- View metadata, annotated overlay, and zoomed crop.
+- **Displays structured Wi-Fi and vCard data cleanly.**
+- **Download regenerated QR as SVG or high-quality PN.G**
 
 ---
 
@@ -92,6 +100,15 @@ Returns:
 Example:
 
 curl -X POST -F "file=@yourqr.png" http://127.0.0.1:8000/decode
+
+POST /decode-url
+
+Accepts: application/json (body: {"url": "..."})
+Returns: (Same as /decode)
+
+Example:
+
+curl -X POST -H "Content-Type: application/json" -d '{"url": "https://example.com/qr.png"}' http://127.0.0.1:8000/decode-url
 
 ---
 

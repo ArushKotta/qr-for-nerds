@@ -3,7 +3,7 @@ QR for Nerds - main.py
 
 Author: Arush Kotta
 Starting Date: October 21st, 2025
-Date of Most Recent Update: November 16th, 2025
+Date of Most Recent Update: November 18th, 2025
 
 Description: This is the backend of the 'QR for Nerds' mini project.
              This FastAPI does two main things right now:
@@ -11,6 +11,7 @@ Description: This is the backend of the 'QR for Nerds' mini project.
                                 Returns a simple JSON payload so we know the server is up.
                  2. POST "/decode" --> Accepts an uploaded image (PNG/JPG/etc.) and tries to
                                        decode any QR code in it.
+                 3. POST "/decode-url" --> Fetches an image fom a given URL and decodes QR.
 
 
                                        Under the hood:
@@ -43,6 +44,12 @@ Description: This is the backend of the 'QR for Nerds' mini project.
                     - the decoded info
                     - the annotated overlay
                     - and all the extra nerdy stats
+                
+                
+                NEW IN V0.1.1:
+                - Added "\decode-url" endpoint for server-side fetching.
+                - Added server-side image fetching via httpx.
+                - Added generation of regenerated PNG dta to the JSON response.
 
 """
 
@@ -63,6 +70,9 @@ from fastapi import FastAPI #This imports the FastAPI library
 from fastapi import File, UploadFile #This handles uploaded files
 from fastapi.responses import JSONResponse #This handles JSON responses
 from fastapi.middleware.cors import CORSMiddleware
+import httpx #This performs HTTP requests on the server side (for URL-based images)
+from pydantic import BaseModel, HttpUrl #This validates incoming JSON bodies (like URL payloads)
+import segno #This constructs fresh QR codes
 
 #Debug flag and helper:
 DEBUG_MODE = os.getenv("QR_DEBUG", "false").lower() == "true"
@@ -173,6 +183,32 @@ def decode_image(contents: bytes):
         img = cv2.convertScaleAbs(img)
 
     return img
+
+
+#This function generates a clean png of the QR code
+def generate_png_b64(text, ecc_level = None):
+    try:
+        if not text:
+            return None
+        
+        error_level = None
+        if ecc_level and str(ecc_level).upper() in ['L', 'M', 'Q', 'H']:
+            error_level = str(ecc_level).upper()
+    
+        #Making the QR
+        qr = segno.make(text, error = error_level)
+    
+        buff = io.BytesIO()
+        qr.save(buff, kind = "png", scale = 10, border = 4)
+        buff.seek(0)
+    
+        return base64.b64encode(buff.read()).decode('utf-8')
+    
+    except Exception as e:
+        dprint("DEBUG generate_png_64 EXCEPTION: ", e)
+        return None
+    
+    
 
 
 #This function infers QR version/module size from a warped QR image size
@@ -679,21 +715,27 @@ def crop_qr_region(img, points):
         return None
 
 
-#=============================== FASTAPI ENDPOINT ====================================
 
-@app.post("/decode")
-async def decode_qr(file: UploadFile = File(...)):
-    contents = await file.read() #Pauses the function until reading is complete
-    dprint("DEBUG: read uploaded file, bytes = ", len(contents))
+#============================== URL DECODE REQUEST MODEL =============================
+
+#This defines the JSON body structure for URL-based decode requests
+class DecodeUrlRequest(BaseModel):
+    url: HttpUrl
 
 
+#========================= CORE DECODE PIPELINE (FROM BYTES) =========================
+
+#This function takes raw image bytes and runs the full decode pipeline, returning a JSONResponse
+def decode_qr_from_bytes(contents: bytes):
+    dprint("DEBUG: read uploaded bytes, len = ", len(contents))
+    
     img = decode_image(contents) #Decoding the image
 
     if img is None:
         print(f"ERROR: decode_image returned None - invalid image or unsupported format.")
         return JSONResponse({"error": "Invalid or corrupted image file"}, status_code = 400)
 
-    core = decode_qr_core(img) #Decoding the unified adapter 
+    core = decode_qr_core(img) #Decoding the unified adapter
 
     if not core["text"]:
         return JSONResponse({
@@ -712,6 +754,8 @@ async def decode_qr(file: UploadFile = File(...)):
         }) #The JSON response when not found
 
     qr_type, wifi_info, vcard_info = classify_from_text(core["text"]) #Classifying from text only QR codes
+    
+    regenerated_png_b64 = generate_png_b64(core["text"], core.get("ecc_level")) #Genetrating the png
 
 
     qr_version = core.get("qr_version")
@@ -747,8 +791,6 @@ async def decode_qr(file: UploadFile = File(...)):
     #============ Debug Section End ===================
 
 
-    #annotated_b64 = annotate_image(img, core["text"], core["points"], qr_type) #Drawing the annotation overlay
-    
     return JSONResponse({
         "data": core["text"],
         "points": core["points"].tolist() if core["points"] is not None else None,
@@ -757,6 +799,7 @@ async def decode_qr(file: UploadFile = File(...)):
         "vcard_info": vcard_info if qr_type == "vCard" else None,
         "annotated_image_base64": annotated_b64,
         "qr_crop_base64": qr_crop_b64,
+        "regenerated_png_base64": regenerated_png_b64,
         "error_correction_level": core["ecc_level"],
         "version": qr_version,
         "size_modules": size_modules,
@@ -765,3 +808,42 @@ async def decode_qr(file: UploadFile = File(...)):
         "svg_b64": core.get("regenerated_svg_b64"),
         "debug_engine_used": core.get("_engine")
     }) #The JSON response when found
+
+
+
+#=============================== FASTAPI ENDPOINT ====================================
+
+#This endpoint will accept a file
+@app.post("/decode")
+async def decode_qr(file: UploadFile = File(...)):
+    contents = await file.read() #Pauses the function until reading is complete
+    dprint("DEBUG: read uploaded file, bytes = ", len(contents)) #Debug
+    return decode_qr_from_bytes(contents)
+
+
+
+#This endpoint will accept a URL instead of a file
+@app.post("/decode-url")
+async def decode_qr_from_url(body: DecodeUrlRequest):
+    url = str(body.url)
+    dprint("DEBUG /decode-url incoming URL: ", url) #Debug
+    
+    try:
+        #Fetching the image server-side to avoid browser CORS limitations
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(url)
+    except Exception as e:
+        dprint("DEBUG decode-url fetch exception: ", e) #Debug
+        return JSONResponse({"error": "Failed to fetch image from URL"}, status_code = 400)
+    
+    if resp.status_code != 200:
+        dprint("DEBUG decode-url bad status: ", resp.status_code)
+        return JSONResponse({"error": f"Failed to fetch image from URL (status {resp.status_code})"}, status_code = 400)
+    
+    content_type = resp.headers.get("content-type", "")
+    if not content_type.startswith("image/"):
+        dprint("DEBUG decode-url non-image content-type: ", content_type)
+        return JSONResponse({"error": "URL does not point to an image"}, status_code = 400)
+        
+    contents = resp.content
+    return decode_qr_from_bytes(contents)

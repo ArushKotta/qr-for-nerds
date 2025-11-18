@@ -1,7 +1,9 @@
 fastapi
 uvicorn[standard]
 python-multipart
-
 numpy
 opencv-python-headless
 zxing-cpp
+httpx
+pydantic
+segno
